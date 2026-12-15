@@ -16,7 +16,7 @@
 
 ## 3. Master Schedule (Dec 7 – Jan 1)
 - **Dec 7:** Environment & Repo setup.
-- **Dec 8:** Combinational (Mux, Decoder, Adder) & Sequential (DFF) basics. *(Current Day)*
+- **Dec 8:** Combinational (Mux, Decoder, Adder) & Sequential (DFF) basics. 
 - **Dec 9–10:** Counters, Shift Registers.
 - **Dec 11:** ALU (Mandatory Milestone).
 - **Dec 12:** Register File.
@@ -36,85 +36,70 @@
 
 ## 4. Verified Completed Work
 *Strictly only what has been actually executed and verified with PASS outputs.*
-- **Environment:** Smoke-tested with a basic AND gate (iverilog -> vvp -> gtkwave). All tools functional.
+- **Environment:** Smoke-tested with a basic AND gate. All tools functional.
 - **Repo:** Initialized, `.gitignore` created, first commit pushed to GitHub.
-- **`mux4` (32-bit 4-to-1 Mux):** Verified via self-checking TB (4 PASS lines).
-- **`decoder3to8` (3-to-8 Decoder):** Verified via self-checking TB (8 PASS lines).
-- **`full_adder` (1-bit Full Adder):** Verified via self-checking TB (8 PASS lines).
-- **`dff` (1-bit D Flip-Flop with active-low async reset):** Verified via self-checking TB (5 PASS lines testing clock edge, hold, and async reset).
+- **`mux4`, `decoder3to8`, `full_adder`:** Verified via self-checking TBs.
+- **`dff`, `counter4`, `shift_reg8`:** Verified sequential logic blocks.
+- **`alu` (32-bit ALU):** Verified via TB (13 PASS lines covering arithmetic, logic, shifts, signed/unsigned).
+- **`regfile` (32x32 Register File):** Verified via TB (4 PASS lines covering dual read, write, hardwired x0).
+- **`pc` (32-bit Program Counter):** Verified via TB (4 PASS lines covering reset, increment, jump).
+- **`imem` (Instruction Memory):** Verified via TB (3 PASS lines reading from a pre-defined `sw/program.hex`).
 
 ## 5. Current Task / Next Steps
-- **In Progress:** 4-bit Counter (`counter4`) with enable and async reset. User is about to run the testbench.
-- **Pending verification:** 8-bit Shift Register.
-- **Next Milestone:** 32-bit RV32I ALU.
+- **In Progress:** Immediate Generator (`imm_gen`) for I, S, B, U, J types.
+- **Pending verification:** Main Decoder, ALU Control, Data Memory.
+- **Next Milestone:** Single-Cycle Datapath Integration (Dec 18-19).
 
 ## 6. Important Architecture Decisions
 - **Testbenches:** Self-checking, using `!==` for strict logical equality.
 - **Reset:** Active-low asynchronous reset (`rst_n`) used for all sequential logic.
 - **Verilator:** Used for linting (`verilator --lint-only -Wall <file>`).
+- **ALU Codes:** Localparams defined in `alu.v` (ALU_ADD=0, ALU_SUB=1, etc.).
+- **Register File:** `x0` is hardwired to 0; writes to `x0` are ignored.
+- **Instruction Memory:** Combinational read. Word-aligned addressing using `ram[addr[31:2]]`. Loads from `sw/program.hex` using `$readmemh`.
 
 ## 7. Known Issues / Outstanding Bugs
-- `.gitignore` ignores `build/` (directory), but compiled binaries are currently named `build_mux4`, `build_decoder` in the root directory, so they are being tracked. *(Fix: output to a `build/` folder or add `build_*` to `.gitignore`).*
+- None currently. `.gitignore` updated to ignore `build_*` compiled binaries.
 
-## 8. Reference RTL (Completed Modules)
+## 8. Reference RTL (Completed Modules - Key Excerpts)
 
-### `rtl/mux4.v`
+### `rtl/alu.v`
 ```verilog
-module mux4 (
-    input wire [1:0] sel,
-    input wire [31:0] a, b, c, d,
-    output reg [31:0] y
+module alu (
+    input wire [31:0] a, input wire [31:0] b, input wire [3:0] alu_op,
+    output reg [31:0] result, output wire zero
 );
+    localparam ALU_ADD=0, ALU_SUB=1, ALU_AND=2, ALU_OR=3, ALU_XOR=4, ALU_SLL=5, ALU_SRL=6, ALU_SRA=7, ALU_SLT=8, ALU_SLTU=9;
     always @(*) begin
-        case (sel)
-            2'b00: y = a;
-            2'b01: y = b;
-            2'b10: y = c;
-            2'b11: y = d;
-            default: y = 32'b0;
+        case (alu_op)
+            ALU_ADD: result = a + b;
+            ALU_SUB: result = a - b;
+            // ... (logic and shifts) ...
+            ALU_SRA: result = $signed(a) >>> b[4:0];
+            ALU_SLT: result = ($signed(a) < $signed(b)) ? 32'd1 : 32'd0;
+            ALU_SLTU: result = (a < b) ? 32'd1 : 32'd0;
+            default: result = 32'b0;
         endcase
     end
+    assign zero = (result == 32'b0);
 endmodule
-module decoder3to8 (
-    input wire [2:0] in,
-    output reg [7:0] out
-);
-    always @(*) begin
-        case (in)
-            3'b000: out = 8'b00000001;
-            3'b001: out = 8'b00000010;
-            3'b010: out = 8'b00000100;
-            3'b011: out = 8'b00001000;
-            3'b100: out = 8'b00010000;
-            3'b101: out = 8'b00100000;
-            3'b110: out = 8'b01000000;
-            3'b111: out = 8'b10000000;
-            default: out = 8'b00000000;
-        endcase
-    end
-endmodule
-module full_adder (
-    input wire a, b, cin,
-    output wire sum, cout
-);
-    assign sum  = a ^ b ^ cin;
-    assign cout = (a & b) | (cin & (a ^ b));
-endmodule
-module dff (
-    input wire clk,
-    input wire rst_n, // Active low reset
-    input wire d,
-    output reg q
+
+module pc (
+    input wire clk, input wire rst_n,
+    input wire [31:0] next_pc, output reg [31:0] current_pc
 );
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) begin
-            q <= 1'b0;
-        end else begin
-            q <= d;
-        end
+        if (!rst_n) current_pc <= 32'b0;
+        else        current_pc <= next_pc;
     end
 endmodule
 
-***
-
-**Next Action:** Let me know when you are ready to continue with the `counter4` testbench. (I have the instructions from my previous message ready, so just say "Ready for counter" or "Update the file").
+module imem (
+    input wire [31:0] addr, output wire [31:0] instr
+);
+    reg [31:0] ram [0:63];
+    initial begin
+        $readmemh("sw/program.hex", ram);
+    end
+    assign instr = ram[addr[31:2]];
+endmodule
