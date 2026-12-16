@@ -3,7 +3,7 @@ module imem (
     output wire [31:0] instr
 );
     // 64 words of 32-bit memory (enough for a small test program)
-    reg [31:0] ram [0:63];
+    reg [31:0] ram [0:15];
 
     // Initialize memory from a hex file. If the file doesn't exist, it will be 'x' in simulation.
     initial begin
