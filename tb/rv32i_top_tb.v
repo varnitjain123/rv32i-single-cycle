@@ -13,18 +13,18 @@ module rv32i_top_tb;
         #12;
         rst_n = 1;
 
-        // Wait enough cycles for the loop to complete
-        #200;
-        
-        $display("--- Processor State ---");
-        $display("x1 (expect 6) = %d", uut.my_regfile.registers[1]);
-        $display("x2 (expect 6) = %d", uut.my_regfile.registers[2]);
-        $display("x3 (expect 15) = %d", uut.my_regfile.registers[3]);
+        // Wait enough cycles for load/store to settle
+        #150;
 
-        if (uut.my_regfile.registers[1] === 32'd6 && 
-            uut.my_regfile.registers[2] === 32'd6 && 
-            uut.my_regfile.registers[3] === 32'd15) begin
-            $display("SUCCESS: Loop executed correctly!");
+        $display("--- Processor State ---");
+        $display("x1 (expect 10) = %d", uut.my_regfile.registers[1]);
+        $display("x2 (expect 4)  = %d", uut.my_regfile.registers[2]);
+        $display("x3 (expect 10) = %d", uut.my_regfile.registers[3]);
+
+        if (uut.my_regfile.registers[1] === 32'd10 &&
+            uut.my_regfile.registers[2] === 32'd4  &&
+            uut.my_regfile.registers[3] === 32'd10) begin
+            $display("SUCCESS: Memory store/load executed correctly!");
         end else begin
             $display("FAIL: Processor state is incorrect.");
         end
